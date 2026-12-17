@@ -2,12 +2,13 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./db');
-const db = store.load();
+let db; // filled by store.init() before the server starts
 const save = store.save;
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'admin123';
+const MANAGER_PIN = process.env.MANAGER_PIN || '1234';
 const ME = 'c0'; // demo customer (Chhat Borey)
 const HOLD_MIN = 10, GRACE_MIN = 15;
 
@@ -455,7 +456,7 @@ app.post('/api/admin/cashier/shift', (req, res) => {
 });
 app.post('/api/admin/cashier/refund', (req, res) => {
   const t = String(req.body.ticket || '').trim().toUpperCase();
-  if (req.body.pin !== '1234') return bad(res, 'Manager PIN is incorrect.', 403);
+  if (req.body.pin !== MANAGER_PIN) return bad(res, 'Manager PIN is incorrect.', 403);
   const r = db.reservations.find(x => ticketNo(x) === t || x.id === t); if (!r) return bad(res, 'No booking found for that ticket.', 404);
   if (r.status === 'cancelled' && r.refund) return bad(res, 'This booking was already refunded.');
   const refund = round(r.amount * 0.8); r.status = 'cancelled'; r.refund = refund; addPayment(r.id, r.method, refund, 'Refunded'); save();
@@ -517,4 +518,7 @@ app.post('/api/chat', async (req, res) => {
 app.use('/api', (req, res) => bad(res, 'Not found', 404));
 app.get('/app', (req, res) => res.sendFile(path.join(__dirname, 'public', 'app.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html')));
-app.listen(PORT, () => console.log(`SmartPark running → http://localhost:${PORT}\n  Customer app  /app\n  Admin console /admin  (login: ${ADMIN_USER} / ${ADMIN_PASS})`));
+store.init().then(d => {
+  db = d;
+  app.listen(PORT, () => console.log(`SmartPark running → http://localhost:${PORT}\n  Customer app  /app\n  Admin console /admin`));
+}).catch(e => { console.error('Failed to start:', e.message); process.exit(1); });

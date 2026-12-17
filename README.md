@@ -18,7 +18,7 @@ Open http://localhost:3000
 | Admin console | `/admin`  (login: `admin` / `admin123`) |
 
 Set `PORT`, `ADMIN_USER`, `ADMIN_PASS` as environment variables to change them.
-Data is stored in `data/db.json` (created on first run). Run `npm run reset` to restore the sample data.
+Data is stored in `data/db.json` (created on first run) unless TiDB variables are set (see below). Run `npm run reset` to restore the sample data.
 
 ## What works
 
@@ -36,7 +36,7 @@ Everything the customer app does shows up in the admin console immediately.
 
 - Payments are a demo: no real money moves. Plug a real gateway into `POST /api/reservations/:id/pay`.
 - The customer app uses one demo account (Chhat Borey). Add customer login before going public.
-- The admin password and the manager PIN (`1234`) are demo values. Change them for any real deployment.
+- The default admin password and manager PIN (`1234`) are demo values. Set `ADMIN_PASS` and `MANAGER_PIN` for any real deployment.
 - Storage is a JSON file, fine for a demo. Swap `db.js` for SQLite or Postgres for production.
 
 ## Structure
@@ -51,3 +51,17 @@ public/
   css/base.css   design tokens, buttons, pills, sheets
   js/common.js   fetch + UI helpers
 ```
+
+## TiDB Cloud (permanent storage for hosting)
+
+Set these environment variables on your host (Render, etc.). When `TIDB_HOST` is set, data is saved in TiDB instead of the JSON file.
+
+| Variable | Example |
+|---|---|
+| `TIDB_HOST` | `gateway01.ap-southeast-1.prod.aws.tidbcloud.com` |
+| `TIDB_PORT` | `4000` |
+| `TIDB_USER` | `xxxxxxxx.root` |
+| `TIDB_PASSWORD` | your password |
+| `TIDB_DATABASE` | `test` |
+
+The table `app_state` is created automatically on first start. Never commit these values to GitHub.

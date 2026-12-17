@@ -1,9 +1,17 @@
 {
   "name": "smartpark",
   "version": "1.0.0",
-  "description": "SmartPark – smart parking management (customer app + admin console)",
+  "description": "SmartPark \u2013 smart parking management (customer app + admin console)",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "reset": "node -e \"require('fs').rmSync('data/db.json',{force:true});console.log('Database reset')\"" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "express": "^4.19.2" }
+  "scripts": {
+    "start": "node server.js",
+    "reset": "node -e \"require('fs').rmSync('data/db.json',{force:true});console.log('Database reset')\""
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
+  }
 }

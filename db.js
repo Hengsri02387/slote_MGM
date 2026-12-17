@@ -131,17 +131,71 @@ function seed() {
 }
 
 let db;
-function load() {
-  try { db = JSON.parse(fs.readFileSync(FILE, 'utf8')); }
-  catch { db = seed(); persist(); }
+const USE_TIDB = !!process.env.TIDB_HOST;
+let pool = null; // MySQL/TiDB connection pool (only when TIDB_HOST is set)
+
+// Call once at startup. Returns the in-memory db object.
+async function init() {
+  if (USE_TIDB) {
+    const mysql = require('mysql2/promise');
+    pool = mysql.createPool({
+      host: process.env.TIDB_HOST,
+      port: Number(process.env.TIDB_PORT || 4000),
+      user: process.env.TIDB_USER,
+      password: process.env.TIDB_PASSWORD,
+      database: process.env.TIDB_DATABASE || 'test',
+      // TiDB Cloud requires an encrypted (TLS) connection
+      ssl: process.env.TIDB_SSL === 'false' ? undefined : { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+      connectionLimit: 5,
+      enableKeepAlive: true,
+      connectTimeout: 15000
+    });
+    await pool.query(`CREATE TABLE IF NOT EXISTS app_state (
+      id VARCHAR(32) NOT NULL PRIMARY KEY,
+      data LONGTEXT NOT NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`);
+    const [rows] = await pool.query("SELECT data FROM app_state WHERE id = 'main'");
+    if (rows.length) db = JSON.parse(rows[0].data);
+    else { db = seed(); await flush(); }
+    console.log('Storage: TiDB');
+  } else {
+    try { db = JSON.parse(fs.readFileSync(FILE, 'utf8')); }
+    catch { db = seed(); writeFile(); }
+    console.log('Storage: local file data/db.json');
+  }
   return db;
 }
+
+function writeFile() {
+  try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); }
+  catch (e) { console.error('save failed', e.message); }
+}
+
+async function flush() {
+  if (!db) return;
+  if (!pool) return writeFile();
+  try {
+    await pool.query(
+      "INSERT INTO app_state (id, data) VALUES ('main', ?) ON DUPLICATE KEY UPDATE data = VALUES(data)",
+      [JSON.stringify(db)]
+    );
+  } catch (e) { console.error('save failed', e.message); }
+}
+
 let timer = null;
 function persist() {
   if (timer) return;
-  timer = setTimeout(() => {
-    timer = null;
-    try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(db, null, 2)); } catch (e) { console.error('save failed', e.message); }
-  }, 150);
+  timer = setTimeout(() => { timer = null; flush(); }, 150);
 }
-module.exports = { load, save: persist, get db() { return db; } };
+
+// Save pending changes before the host stops the app (deploys, restarts).
+async function shutdown() {
+  if (timer) { clearTimeout(timer); timer = null; }
+  await flush();
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+module.exports = { init, save: persist, get db() { return db; } };
